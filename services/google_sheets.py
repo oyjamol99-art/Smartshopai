@@ -210,12 +210,14 @@ class GoogleSheetsService:
         )
 
     # ------------------------------------------------------------------
-    # Apps Script Web App helpers
+    # Apps Script Web App helpers (with full HTTP status & API error logging)
     # ------------------------------------------------------------------
     async def _webapp_get(self, params: dict[str, str]) -> dict[str, Any]:
         url = self._settings.google_sheets_webapp_url
         if not url:
             raise SheetsNotConfiguredError("GOOGLE_SHEETS_WEBAPP_URL sozlanmagan.")
+        action = params.get("action", "?")
+        sheet = params.get("sheet", "-")
         query = dict(params)
         if self._settings.google_sheets_webapp_secret:
             query["secret"] = self._settings.google_sheets_webapp_secret
@@ -223,16 +225,40 @@ class GoogleSheetsService:
         try:
             async with aiohttp.ClientSession(timeout=timeout) as session:
                 async with session.get(url, params=query) as response:
-                    if response.status != 200:
+                    status_code = response.status
+                    content_type = (response.headers.get("Content-Type") or "").lower()
+                    body_text = await response.text()
+                    redirects = [h.status for h in response.history]
+                    logger.info(
+                        "Apps Script GET action=%s sheet=%s status=%s redirects=%s ct=%s",
+                        action,
+                        sheet,
+                        status_code,
+                        redirects,
+                        content_type,
+                    )
+                    if status_code != 200:
+                        logger.error(
+                            "Apps Script GET failed action=%s sheet=%s status=%s body=%s",
+                            action,
+                            sheet,
+                            status_code,
+                            body_text[:300],
+                        )
                         raise SheetsConnectionError(
-                            f"Apps Script Web App xatosi (HTTP {response.status})."
+                            f"Apps Script Web App xatosi (HTTP {status_code})."
                         )
                     if "accounts.google.com" in str(response.url):
+                        logger.error("Apps Script GET redirected to Google Sign-In")
                         raise SheetsConnectionError(
                             "Apps Script Web App kirish huquqi «Anyone» (Har kim) ga sozlanmagan."
                         )
-                    content_type = (response.headers.get("Content-Type") or "").lower()
                     if "json" not in content_type:
+                        logger.error(
+                            "Apps Script GET returned non-JSON action=%s body=%s",
+                            action,
+                            body_text[:300],
+                        )
                         raise SheetsConnectionError(
                             "Apps Script Web App JSON o‘rniga HTML qaytardi."
                         )
@@ -240,12 +266,18 @@ class GoogleSheetsService:
         except GoogleSheetsError:
             raise
         except Exception as exc:
-            logger.exception("Apps Script GET so‘rovida xatolik")
+            logger.exception("Apps Script GET exception action=%s sheet=%s", action, sheet)
             raise SheetsConnectionError(
                 "Google Sheets Web App bilan ulanib bo‘lmadi. Havolani tekshiring."
             ) from exc
 
         if not data.get("ok"):
+            logger.error(
+                "Apps Script GET API error action=%s sheet=%s response=%s",
+                action,
+                sheet,
+                str(data)[:300],
+            )
             raise SheetsConnectionError(
                 f"Google Sheets Web App xatosi: {data.get('error', 'Noma’lum xato')}"
             )
@@ -255,6 +287,8 @@ class GoogleSheetsService:
         url = self._settings.google_sheets_webapp_url
         if not url:
             raise SheetsNotConfiguredError("GOOGLE_SHEETS_WEBAPP_URL sozlanmagan.")
+        action = str(payload.get("action", "?"))
+        sheet = str(payload.get("sheet", "-"))
         body = dict(payload)
         if self._settings.google_sheets_webapp_secret:
             body["secret"] = self._settings.google_sheets_webapp_secret
@@ -262,16 +296,42 @@ class GoogleSheetsService:
         try:
             async with aiohttp.ClientSession(timeout=timeout) as session:
                 async with session.post(url, json=body) as response:
-                    if response.status != 200:
+                    status_code = response.status
+                    content_type = (response.headers.get("Content-Type") or "").lower()
+                    body_text = await response.text()
+                    redirects = [h.status for h in response.history]
+                    logger.info(
+                        "Apps Script POST action=%s sheet=%s status=%s redirects=%s ct=%s body=%s",
+                        action,
+                        sheet,
+                        status_code,
+                        redirects,
+                        content_type,
+                        body_text[:200],
+                    )
+                    if status_code != 200:
+                        logger.error(
+                            "Apps Script POST failed action=%s sheet=%s status=%s body=%s",
+                            action,
+                            sheet,
+                            status_code,
+                            body_text[:300],
+                        )
                         raise SheetsConnectionError(
-                            f"Apps Script Web App xatosi (HTTP {response.status})."
+                            f"Apps Script Web App xatosi (HTTP {status_code})."
                         )
                     if "accounts.google.com" in str(response.url):
+                        logger.error("Apps Script POST redirected to Google Sign-In")
                         raise SheetsConnectionError(
                             "Apps Script Web App kirish huquqi «Anyone» (Har kim) ga sozlanmagan."
                         )
-                    content_type = (response.headers.get("Content-Type") or "").lower()
                     if "json" not in content_type:
+                        logger.error(
+                            "Apps Script POST returned non-JSON action=%s sheet=%s body=%s",
+                            action,
+                            sheet,
+                            body_text[:300],
+                        )
                         raise SheetsConnectionError(
                             "Apps Script Web App JSON o‘rniga HTML qaytardi."
                         )
@@ -279,12 +339,18 @@ class GoogleSheetsService:
         except GoogleSheetsError:
             raise
         except Exception as exc:
-            logger.exception("Apps Script POST so‘rovida xatolik")
+            logger.exception("Apps Script POST exception action=%s sheet=%s", action, sheet)
             raise SheetsConnectionError(
                 "Google Sheets Web App ga yozib bo‘lmadi. Havolani tekshiring."
             ) from exc
 
         if not data.get("ok"):
+            logger.error(
+                "Apps Script POST API error action=%s sheet=%s response=%s",
+                action,
+                sheet,
+                str(data)[:300],
+            )
             raise SheetsConnectionError(
                 f"Google Sheets Web App xatosi: {data.get('error', 'Noma’lum xato')}"
             )
@@ -670,8 +736,9 @@ class GoogleSheetsService:
         if not items:
             raise GoogleSheetsError("Buyurtma tarkibi bo‘sh.")
 
-        order_id = f"ORD-{datetime.now().strftime('%Y%m%d')}-{uuid4().hex[:5].upper()}"
-        created_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        now_uz = datetime.now(UZ_TZ)
+        order_id = f"ORD-{now_uz.strftime('%Y%m%d')}-{uuid4().hex[:5].upper()}"
+        created_at = now_uz.strftime("%Y-%m-%d %H:%M:%S")
         total_quantity = sum(item.quantity for item in items)
         total_price = round(sum(item.subtotal for item in items), 2)
         currency = items[0].currency or self._settings.default_currency
@@ -769,31 +836,49 @@ class GoogleSheetsService:
         ]
 
         if self._use_webapp:
-            await self._webapp_post(
+            order_resp = await self._webapp_post(
                 {
                     "action": "append",
                     "sheet": self._settings.orders_sheet_name,
                     "row": order_row,
                 }
             )
+            if not order_resp.get("ok"):
+                raise SheetsConnectionError("Orders varag‘iga yozish tasdiqlanmadi.")
+
             try:
-                await self._webapp_post(
+                items_resp = await self._webapp_post(
                     {
                         "action": "append_rows",
                         "sheet": self._settings.order_items_sheet_name,
                         "rows": item_rows,
                     }
                 )
+                if not items_resp.get("ok"):
+                    raise SheetsConnectionError("OrderItems varag‘iga yozish tasdiqlanmadi.")
             except GoogleSheetsError:
-                # Backward-compatible fallback if Apps Script hasn't been redeployed with append_rows yet
+                logger.warning(
+                    "append_rows failed for %s, retrying row-by-row append into %s",
+                    order.order_id,
+                    self._settings.order_items_sheet_name,
+                )
                 for row in item_rows:
-                    await self._webapp_post(
+                    row_resp = await self._webapp_post(
                         {
                             "action": "append",
                             "sheet": self._settings.order_items_sheet_name,
                             "row": row,
                         }
                     )
+                    if not row_resp.get("ok"):
+                        raise SheetsConnectionError("OrderItems qatorini yozish tasdiqlanmadi.")
+            logger.info(
+                "Order persisted to Google Sheets: order_id=%s user_id=%s items=%d total=%s",
+                order.order_id,
+                order.user_id,
+                len(order_items),
+                order.total_price,
+            )
         else:
             def _sync() -> None:
                 ws_orders = self._get_or_create_worksheet_sync(
@@ -807,6 +892,13 @@ class GoogleSheetsService:
 
             async with self._lock:
                 await asyncio.to_thread(_sync)
+            logger.info(
+                "Order persisted via Service Account: order_id=%s user_id=%s items=%d total=%s",
+                order.order_id,
+                order.user_id,
+                len(order_items),
+                order.total_price,
+            )
 
         return order, order_items
 

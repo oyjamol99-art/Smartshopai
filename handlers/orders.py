@@ -851,7 +851,13 @@ async def cb_submit_order(
     address = str(data.get("address", "")).strip()
     payment_method = str(data.get("payment_method", "cash")).strip().lower()
 
-    # Pre-check READY items stock before creating order
+    # Pre-check READY items stock and persist to Google Sheets BEFORE confirming to customer
+    logger.info(
+        "Order submit requested: user_id=%s items=%d payment=%s",
+        user.id,
+        len(items),
+        payment_method,
+    )
     ready_items = [item for item in items if not item.is_preorder]
     try:
         if ready_items:
@@ -877,14 +883,28 @@ async def cb_submit_order(
             payment_method=payment_method,
         )
     except GoogleSheetsError as exc:
-        await callback.answer("Buyurtmani saqlashda xatolik yuz berdi.", show_alert=True)
+        logger.error("Order save failed (GoogleSheetsError) user_id=%s: %s", user.id, exc)
+        await callback.answer("Buyurtma Google Sheets’ga saqlanmadi!", show_alert=True)
         if callback.message:
             await callback.message.answer(
-                f"⚠️ {html.escape(str(exc))}",
+                "❌ <b>Buyurtmani saqlashda xatolik yuz berdi.</b>\n"
+                f"Sabab: <code>{html.escape(str(exc))}</code>\n\n"
+                "Buyurtma qabul qilinmadi. Iltimos, birozdan so‘ng qayta urinib ko‘ring.",
                 reply_markup=main_menu_kb(is_admin=_is_admin(user.id, settings)),
             )
-        await state.clear()
         return
+    except Exception:
+        logger.exception("Unexpected error while saving order for user_id=%s", user.id)
+        await callback.answer("Buyurtmani saqlashda kutilmagan xatolik!", show_alert=True)
+        if callback.message:
+            await callback.message.answer(
+                "❌ <b>Buyurtmani saqlashda kutilmagan xatolik yuz berdi.</b>\n"
+                "Buyurtma qabul qilinmadi. Iltimos, qaytadan urinib ko‘ring.",
+                reply_markup=main_menu_kb(is_admin=_is_admin(user.id, settings)),
+            )
+        return
+
+    logger.info("Order confirmed and saved: order_id=%s user_id=%s", order.order_id, user.id)
 
     # Keep Users sheet synced with customer's phone number
     await sheets_service.register_user_if_needed(
@@ -934,6 +954,26 @@ async def cb_submit_order(
                 await bot.send_message(admin_id, admin_text, reply_markup=status_kb)
             except Exception:
                 logger.warning("Adminga (%s) buyurtma xabarini yuborib bo‘lmadi", admin_id)
+
+
+@router.callback_query(StateFilter("*"), PaymentCallback.filter())
+async def cb_stale_payment_choice(callback: CallbackQuery, state: FSMContext) -> None:
+    """Handle stale payment button clicks after a bot restart or cleared state."""
+    await state.clear()
+    await callback.answer(
+        "Buyurtma sessiyasi eskirgan. Iltimos, «🛒 Buyurtma berish» orqali qaytadan boshlang.",
+        show_alert=True,
+    )
+
+
+@router.callback_query(StateFilter("*"), OrderCallback.filter(F.action == "submit"))
+async def cb_stale_order_submit(callback: CallbackQuery, state: FSMContext) -> None:
+    """Handle stale confirm button clicks when checkout session expired."""
+    await state.clear()
+    await callback.answer(
+        "Buyurtma sessiyasi eskirgan. Iltimos, «🛒 Buyurtma berish» orqali qaytadan boshlang.",
+        show_alert=True,
+    )
 
 
 @router.callback_query(StateFilter("*"), OrderCallback.filter(F.action == "cancel"))
