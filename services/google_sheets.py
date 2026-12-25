@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Sequence
 from uuid import uuid4
 
@@ -151,7 +151,11 @@ def _parse_bool(value: Any, default: bool = True) -> bool:
     return default
 
 
+UZ_TZ = timezone(timedelta(hours=5))
+
+
 def _parse_datetime(raw: str) -> datetime | None:
+    """Parse local or ISO-8601 UTC ('Z') sheet timestamps into naive Tashkent (UTC+5) datetime."""
     text = (raw or "").strip()
     if not text:
         return None
@@ -160,6 +164,7 @@ def _parse_datetime(raw: str) -> datetime | None:
         "%Y-%m-%d %H:%M",
         "%Y-%m-%d",
         "%d.%m.%Y %H:%M:%S",
+        "%d.%m.%Y %H:%M",
         "%d.%m.%Y",
     ):
         try:
@@ -167,9 +172,21 @@ def _parse_datetime(raw: str) -> datetime | None:
         except ValueError:
             continue
     try:
-        return datetime.fromisoformat(text)
+        iso_text = text[:-1] + "+00:00" if text.endswith("Z") else text
+        dt = datetime.fromisoformat(iso_text)
+        if dt.tzinfo is not None:
+            dt = dt.astimezone(UZ_TZ).replace(tzinfo=None)
+        return dt
     except ValueError:
         return None
+
+
+def _format_sheet_timestamp(raw: str) -> str:
+    """Render raw Google Sheets timestamps cleanly for Telegram messages."""
+    parsed = _parse_datetime(raw)
+    if parsed is None:
+        return (raw or "").strip()
+    return parsed.strftime("%d.%m.%Y %H:%M")
 
 
 class GoogleSheetsService:
@@ -411,7 +428,7 @@ class GoogleSheetsService:
             orders.append(
                 OrderRecord(
                     order_id=order_id,
-                    created_at=str(row.get("created_at", "")).strip(),
+                    created_at=_format_sheet_timestamp(str(row.get("created_at", ""))),
                     user_id=_parse_int(row.get("user_id", 0)),
                     username=str(row.get("username", "")).strip(),
                     customer_name=str(row.get("customer_name", "")).strip(),
@@ -1014,7 +1031,7 @@ class GoogleSheetsService:
             "month": "Oxirgi 30 kunlik hisobot",
             "all": "Umumiy sotuv hisoboti",
         }
-        now = datetime.now()
+        now = datetime.now(UZ_TZ).replace(tzinfo=None)
         cutoff: datetime | None = None
         if period == "today":
             cutoff = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -1060,6 +1077,7 @@ class GoogleSheetsService:
             average_order_value=avg_order,
             currency=self._settings.default_currency,
             top_products=top_products,
+            generated_at=now,
         )
 
     # ------------------------------------------------------------------

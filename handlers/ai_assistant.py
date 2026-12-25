@@ -10,6 +10,7 @@ from aiogram.filters import StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
+from config import Settings
 from keyboards.inline import AICallback, ai_assistant_kb
 from keyboards.menu_texts import BTN_AI_ASSISTANT, MAIN_MENU_BUTTONS
 from keyboards.reply import main_menu_kb
@@ -97,14 +98,14 @@ async def cb_reset_ai(
 
 
 @router.callback_query(StateFilter("*"), AICallback.filter(F.action == "stop"))
-async def cb_stop_ai(callback: CallbackQuery, state: FSMContext) -> None:
+async def cb_stop_ai(callback: CallbackQuery, state: FSMContext, settings: Settings) -> None:
     """Exit AI Sales Assistant mode."""
     await state.clear()
     await callback.answer("Suhbat yakunlandi")
     if callback.message:
         await callback.message.answer(
             "🏠 AI Sotuv Yordamchisi yopildi. Asosiy menyudan bo‘lim tanlang:",
-            reply_markup=main_menu_kb(),
+            reply_markup=main_menu_kb(is_admin=callback.from_user.id in settings.admin_ids),
         )
 
 

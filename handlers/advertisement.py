@@ -10,6 +10,7 @@ from aiogram.filters import StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
+from config import Settings
 from keyboards.inline import AdCallback, ad_platform_kb, ad_result_kb, ad_tone_kb
 from keyboards.menu_texts import BTN_CREATE_AD, MAIN_MENU_BUTTONS
 from keyboards.reply import cancel_kb, main_menu_kb
@@ -20,9 +21,13 @@ router = Router(name="advertisement")
 
 
 @router.message(StateFilter("*"), F.text == BTN_CREATE_AD)
-async def open_create_ad(message: Message, state: FSMContext) -> None:
-    """Start the advertisement creation wizard."""
+async def open_create_ad(message: Message, state: FSMContext, settings: Settings) -> None:
+    """Start the advertisement creation wizard (admin only)."""
     await state.clear()
+    user_id = message.from_user.id if message.from_user else 0
+    if user_id not in settings.admin_ids:
+        await message.answer("🔒 Reklama yaratish bo‘limi faqat administratorlar uchun.")
+        return
     await state.set_state(AdvertisementStates.choosing_platform)
     await message.answer(
         "📢 <b>Reklama yaratish</b>\n\n"
@@ -111,6 +116,7 @@ async def cb_generate_ad(
     callback: CallbackQuery,
     callback_data: AdCallback,
     state: FSMContext,
+    settings: Settings,
     ai_service: AIService,
 ) -> None:
     """Generate the final Uzbek advertisement copy."""
@@ -151,5 +157,5 @@ async def cb_generate_ad(
             )
         await callback.message.answer(
             "✅ Matndan nusxa olib joylashtirishingiz mumkin.",
-            reply_markup=main_menu_kb(),
+            reply_markup=main_menu_kb(is_admin=callback.from_user.id in settings.admin_ids),
         )

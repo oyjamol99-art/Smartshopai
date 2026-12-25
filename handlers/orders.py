@@ -29,7 +29,7 @@ from keyboards.inline import (
     product_detail_kb,
     products_empty_kb,
 )
-from keyboards.menu_texts import BTN_PLACE_ORDER, MAIN_MENU_BUTTONS
+from keyboards.menu_texts import BTN_ADMIN_ORDERS, BTN_PLACE_ORDER, MAIN_MENU_BUTTONS
 from keyboards.reply import cancel_kb, full_name_kb, main_menu_kb, phone_request_kb
 from services.cart_service import CartService
 from services.google_sheets import (
@@ -296,7 +296,7 @@ async def start_order_flow(
         return
 
     text, markup, has_products = await _render_order_catalog(
-        sheets_service, page=0, cart_count=0, sale_type="ALL"
+        sheets_service, page=0, cart_count=0, sale_type="READY"
     )
     if has_products:
         await state.set_state(OrderStates.choosing_product)
@@ -763,6 +763,7 @@ async def receive_delivery_address(
     message: Message,
     state: FSMContext,
     cart_service: CartService,
+    settings: Settings,
 ) -> None:
     """Step 3/4: Capture delivery address and ask for payment method."""
     address = (message.text or "").strip()
@@ -778,7 +779,7 @@ async def receive_delivery_address(
         await state.clear()
         await message.answer(
             "⚠️ Savatingiz bo‘shab qolgan. Iltimos, qaytadan mahsulot tanlang.",
-            reply_markup=main_menu_kb(),
+            reply_markup=main_menu_kb(is_admin=_is_admin(user_id, settings)),
         )
         return
 
@@ -879,10 +880,19 @@ async def cb_submit_order(
         await callback.answer("Buyurtmani saqlashda xatolik yuz berdi.", show_alert=True)
         if callback.message:
             await callback.message.answer(
-                f"⚠️ {html.escape(str(exc))}", reply_markup=main_menu_kb()
+                f"⚠️ {html.escape(str(exc))}",
+                reply_markup=main_menu_kb(is_admin=_is_admin(user.id, settings)),
             )
         await state.clear()
         return
+
+    # Keep Users sheet synced with customer's phone number
+    await sheets_service.register_user_if_needed(
+        user_id=user.id,
+        full_name=customer_name,
+        username=user.username or "",
+        phone=phone,
+    )
 
     cart_service.clear(user.id)
     await state.clear()
@@ -906,7 +916,10 @@ async def cb_submit_order(
     )
     if callback.message:
         await _edit_or_replace_text(callback.message, customer_msg)
-        await callback.message.answer("🏠 Asosiy menyu:", reply_markup=main_menu_kb())
+        await callback.message.answer(
+            "🏠 Asosiy menyu:",
+            reply_markup=main_menu_kb(is_admin=_is_admin(user.id, settings)),
+        )
 
     # Admin notification with Confirm / Reject / Payment Verify / Status buttons
     if settings.admin_ids:
@@ -924,13 +937,20 @@ async def cb_submit_order(
 
 
 @router.callback_query(StateFilter("*"), OrderCallback.filter(F.action == "cancel"))
-async def cb_cancel_order(callback: CallbackQuery, state: FSMContext) -> None:
+async def cb_cancel_order(
+    callback: CallbackQuery,
+    state: FSMContext,
+    settings: Settings,
+) -> None:
     """Cancel the current checkout flow."""
     await state.clear()
     await callback.answer("Buyurtma jarayoni bekor qilindi.")
     if callback.message:
         await _edit_or_replace_text(callback.message, "❌ Buyurtma jarayoni bekor qilindi.")
-        await callback.message.answer("🏠 Asosiy menyu:", reply_markup=main_menu_kb())
+        await callback.message.answer(
+            "🏠 Asosiy menyu:",
+            reply_markup=main_menu_kb(is_admin=_is_admin(callback.from_user.id, settings)),
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -971,6 +991,7 @@ async def _render_admin_orders_list(
 
 
 @router.message(StateFilter("*"), Command("orders"))
+@router.message(StateFilter("*"), F.text == BTN_ADMIN_ORDERS)
 async def cmd_admin_orders(
     message: Message,
     state: FSMContext,

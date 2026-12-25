@@ -105,13 +105,17 @@ function doPost(e) {
 
   if (action === "upsert_user") {
     const userId = String(payload.user_id || "");
+    const row = payload.row || [];
     const values = sheet.getDataRange().getValues();
     for (let i = 1; i < values.length; i++) {
       if (String(values[i][0]) === userId) {
+        if (row[3] && !String(values[i][3] || "").trim()) {
+          sheet.getRange(i + 1, 4).setValue(row[3]);
+        }
         return _jsonResponse({ ok: true, existed: true });
       }
     }
-    sheet.appendRow(payload.row || []);
+    sheet.appendRow(row);
     return _jsonResponse({ ok: true, existed: false });
   }
 

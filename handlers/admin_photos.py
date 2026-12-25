@@ -119,7 +119,7 @@ async def receive_product_id_for_photo(
         await state.clear()
         await message.answer(
             f"⚠️ Google Sheets bilan bog‘lanishda xatolik: {html.escape(str(exc))}",
-            reply_markup=main_menu_kb(),
+            reply_markup=main_menu_kb(is_admin=True),
         )
         return
 
@@ -167,7 +167,7 @@ async def receive_product_photo(
         await state.clear()
         await message.answer(
             "⚠️ Mahsulot ID topilmadi. Iltimos, /upload_photo ni qaytadan boshlang.",
-            reply_markup=main_menu_kb(),
+            reply_markup=main_menu_kb(is_admin=True),
         )
         return
 
@@ -181,7 +181,7 @@ async def receive_product_photo(
             f"<code>{html.escape(str(exc))}</code>\n\n"
             "<i>Agar Apps Script Web App ishlatayotgan bo‘lsangiz, yangilangan "
             "Code.gs ni «New version» qilib qayta deploy qilganingizni tekshiring.</i>",
-            reply_markup=main_menu_kb(),
+            reply_markup=main_menu_kb(is_admin=True),
         )
         return
 
@@ -195,7 +195,7 @@ async def receive_product_photo(
             f"💾 <b>Saqlangan ustun:</b> <code>Products → image_file_id</code>\n\n"
             "Endi xaridorlar katalogda ushbu mahsulotni rasm bilan ko‘rishadi."
         ),
-        reply_markup=main_menu_kb(),
+        reply_markup=main_menu_kb(is_admin=True),
     )
 
 

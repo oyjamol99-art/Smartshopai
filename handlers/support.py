@@ -12,7 +12,11 @@ from aiogram.types import CallbackQuery, Message
 
 from config import Settings
 from keyboards.inline import SupportCallback, support_back_kb, support_kb
-from keyboards.menu_texts import BTN_HELP_SUPPORT, MAIN_MENU_BUTTONS
+from keyboards.menu_texts import (
+    BTN_HELP_SUPPORT,
+    BTN_HELP_SUPPORT_LEGACY,
+    MAIN_MENU_BUTTONS,
+)
 from keyboards.reply import cancel_kb, main_menu_kb
 from services.google_sheets import GoogleSheetsError, GoogleSheetsService
 from states.forms import SupportStates
@@ -65,7 +69,7 @@ def _support_overview(settings: Settings) -> str:
     )
 
 
-@router.message(StateFilter("*"), F.text == BTN_HELP_SUPPORT)
+@router.message(StateFilter("*"), F.text.in_({BTN_HELP_SUPPORT, BTN_HELP_SUPPORT_LEGACY}))
 async def open_support(
     message: Message,
     state: FSMContext,
@@ -153,7 +157,7 @@ async def receive_support_ticket(
         "✅ <b>Murojaatingiz qabul qilindi!</b>\n\n"
         f"🆔 Murojaat raqami: <code>{html.escape(ticket_id)}</code>\n"
         "Qo‘llab-quvvatlash jamoamiz tez orada javob beradi.",
-        reply_markup=main_menu_kb(),
+        reply_markup=main_menu_kb(is_admin=user_id in settings.admin_ids),
     )
 
     if settings.admin_ids:

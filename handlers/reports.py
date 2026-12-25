@@ -10,6 +10,7 @@ from aiogram.filters import StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
+from config import Settings
 from keyboards.inline import ReportCallback, reports_period_kb
 from keyboards.menu_texts import BTN_SALES_REPORTS
 from services.google_sheets import (
@@ -69,10 +70,15 @@ async def _load_report_text(sheets_service: GoogleSheetsService, period: str) ->
 async def open_sales_reports(
     message: Message,
     state: FSMContext,
+    settings: Settings,
     sheets_service: GoogleSheetsService,
 ) -> None:
-    """Open live sales reports for today by default."""
+    """Open live sales reports for today (admin only)."""
     await state.clear()
+    user_id = message.from_user.id if message.from_user else 0
+    if user_id not in settings.admin_ids:
+        await message.answer("🔒 Sotuv hisobotlari faqat administratorlar uchun.")
+        return
     text = await _load_report_text(sheets_service, period="today")
     await message.answer(text, reply_markup=reports_period_kb(selected="today"))
 
@@ -81,9 +87,13 @@ async def open_sales_reports(
 async def cb_sales_report_period(
     callback: CallbackQuery,
     callback_data: ReportCallback,
+    settings: Settings,
     sheets_service: GoogleSheetsService,
 ) -> None:
     """Switch report timeframe (today, 7 days, 30 days, all)."""
+    if callback.from_user.id not in settings.admin_ids:
+        await callback.answer("Faqat administratorlar uchun!", show_alert=True)
+        return
     period = callback_data.period or "today"
     text = await _load_report_text(sheets_service, period=period)
     if callback.message:

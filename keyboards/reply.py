@@ -1,4 +1,4 @@
-"""Reply keyboards for SmartShop AI (Uzbek interface, 2 buttons per row)."""
+"""Reply keyboards for SmartShop AI (clean role-aware Uzbek interface, 2 buttons per row)."""
 
 from __future__ import annotations
 
@@ -6,17 +6,19 @@ from aiogram.types import KeyboardButton, ReplyKeyboardMarkup
 from aiogram.utils.keyboard import ReplyKeyboardBuilder
 
 from keyboards.menu_texts import (
+    ADMIN_MENU_BUTTONS,
     BTN_BACK_TO_MENU,
     BTN_CANCEL,
     BTN_SHARE_PHONE,
-    MAIN_MENU_BUTTONS,
+    CUSTOMER_MENU_BUTTONS,
 )
 
 
-def main_menu_kb() -> ReplyKeyboardMarkup:
-    """Build the main menu reply keyboard with 2 buttons per row."""
+def main_menu_kb(is_admin: bool = False) -> ReplyKeyboardMarkup:
+    """Build a clean, role-aware main menu reply keyboard (2 buttons per row)."""
+    buttons = ADMIN_MENU_BUTTONS if is_admin else CUSTOMER_MENU_BUTTONS
     builder = ReplyKeyboardBuilder()
-    for text in MAIN_MENU_BUTTONS:
+    for text in buttons:
         builder.button(text=text)
     builder.adjust(2)
     return builder.as_markup(
@@ -27,7 +29,7 @@ def main_menu_kb() -> ReplyKeyboardMarkup:
 
 
 def cancel_kb() -> ReplyKeyboardMarkup:
-    """Build a clean cancel / main menu reply keyboard for active FSM steps."""
+    """Build a clean cancel reply keyboard for active FSM steps."""
     builder = ReplyKeyboardBuilder()
     builder.button(text=BTN_CANCEL)
     builder.button(text=BTN_BACK_TO_MENU)
