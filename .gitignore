@@ -1,0 +1,22 @@
+# Environment & Secrets (HECH QACHON GitHub ga yuklanmaydi)
+.env
+.env.*
+!.env.example
+credentials/
+*service_account*.json
+*credentials*.json
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
