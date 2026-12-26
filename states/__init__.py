@@ -2,6 +2,7 @@
 
 from states.forms import (
     AdminPhotoStates,
+    AdminProductStates,
     AdvertisementStates,
     AIAssistantStates,
     OrderStates,
@@ -10,6 +11,7 @@ from states.forms import (
 
 __all__ = [
     "AdminPhotoStates",
+    "AdminProductStates",
     "AdvertisementStates",
     "AIAssistantStates",
     "OrderStates",

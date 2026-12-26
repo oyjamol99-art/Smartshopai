@@ -33,3 +33,13 @@ class SupportStates(StatesGroup):
 class AdminPhotoStates(StatesGroup):
     entering_product_id = State()
     uploading_photo = State()
+
+
+class AdminProductStates(StatesGroup):
+    choosing_sale_type = State()
+    entering_name = State()
+    entering_category = State()
+    entering_price = State()
+    entering_stock_or_eta = State()
+    entering_description = State()
+    uploading_photo = State()

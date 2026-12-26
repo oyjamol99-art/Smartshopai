@@ -78,6 +78,11 @@ class AdminPhotoCallback(CallbackData, prefix="aph"):
     action: str  # start
 
 
+class AdminProductCallback(CallbackData, prefix="aprd"):
+    action: str  # start, sale_type, skip_photo
+    value: str = ""
+
+
 class SupportCallback(CallbackData, prefix="sup"):
     action: str  # faq, ticket, back
     topic: str = ""
@@ -562,6 +567,32 @@ def reports_period_kb(selected: str = "today") -> InlineKeyboardMarkup:
     return builder.as_markup()
 
 
+def admin_product_sale_type_kb() -> InlineKeyboardMarkup:
+    """Choose READY or PREORDER when admin adds a new product."""
+    builder = InlineKeyboardBuilder()
+    builder.button(
+        text="✅ Mavjud mahsulot (READY)",
+        callback_data=AdminProductCallback(action="sale_type", value="READY"),
+    )
+    builder.button(
+        text="🇨🇳 Oldindan buyurtma (PREORDER)",
+        callback_data=AdminProductCallback(action="sale_type", value="PREORDER"),
+    )
+    builder.adjust(1, 1)
+    return builder.as_markup()
+
+
+def admin_product_skip_photo_kb() -> InlineKeyboardMarkup:
+    """Allow admin to save a new product without a photo if desired."""
+    builder = InlineKeyboardBuilder()
+    builder.button(
+        text="⏭ Rasmsiz saqlash",
+        callback_data=AdminProductCallback(action="skip_photo"),
+    )
+    builder.adjust(1)
+    return builder.as_markup()
+
+
 def account_kb(is_admin: bool = False) -> InlineKeyboardMarkup:
     """Clean inline controls for My Account section."""
     builder = InlineKeyboardBuilder()
@@ -569,15 +600,19 @@ def account_kb(is_admin: bool = False) -> InlineKeyboardMarkup:
     builder.button(text="🧺 Savatim", callback_data=CartCallback(action="view"))
     if is_admin:
         builder.button(
-            text="🛠 Buyurtmalarni boshqarish",
-            callback_data=OrderStatusCallback(action="list", status="all", page=0),
+            text="➕ Mahsulot qo‘shish",
+            callback_data=AdminProductCallback(action="start"),
         )
         builder.button(
             text="🖼 Rasm yuklash",
             callback_data=AdminPhotoCallback(action="start"),
         )
+        builder.button(
+            text="🛠 Buyurtmalarni boshqarish",
+            callback_data=OrderStatusCallback(action="list", status="all", page=0),
+        )
         builder.button(text="🔗 Tizim holati", callback_data=AccountCallback(action="status"))
-        builder.adjust(2, 2, 1)
+        builder.adjust(2, 2, 2)
     else:
         builder.adjust(2)
     return builder.as_markup()

@@ -602,6 +602,92 @@ class GoogleSheetsService:
                 return product
         return None
 
+    async def add_product(
+        self,
+        *,
+        name: str,
+        category: str,
+        price: float,
+        sale_type: str = "READY",
+        stock: int = 0,
+        eta_days: str = "",
+        description: str = "",
+        image_file_id: str = "",
+        currency: str | None = None,
+    ) -> Product:
+        """Create a new real product row in the Google Sheets `Products` tab."""
+        if not self.is_configured:
+            raise SheetsNotConfiguredError("Google Sheets ulanmagan.")
+
+        existing = await self.get_all_products()
+        numeric_ids = [int(p.id) for p in existing if p.id.isdigit()]
+        next_id = str((max(numeric_ids) + 1) if numeric_ids else (len(existing) + 1))
+
+        clean_sale_type = normalize_sale_type(sale_type)
+        clean_currency = (currency or self._settings.default_currency or "UZS").strip()
+        clean_stock = 0 if clean_sale_type == "PREORDER" else max(0, int(stock))
+        clean_eta = eta_days.strip() if clean_sale_type == "PREORDER" else ""
+
+        product = Product(
+            id=next_id,
+            name=name.strip(),
+            category=category.strip() or "Umumiy",
+            price=round(float(price), 2),
+            currency=clean_currency,
+            stock=clean_stock,
+            description=description.strip(),
+            is_active=True,
+            image_url="",
+            image_file_id=image_file_id.strip(),
+            sale_type=clean_sale_type,
+            eta_days=clean_eta,
+        )
+
+        row_values = [
+            product.id,
+            product.name,
+            product.category,
+            product.price,
+            product.currency,
+            product.stock,
+            product.description,
+            "TRUE",
+            product.image_url,
+            product.image_file_id,
+            product.sale_type,
+            product.eta_days,
+        ]
+
+        if self._use_webapp:
+            resp = await self._webapp_post(
+                {
+                    "action": "append",
+                    "sheet": self._settings.products_sheet_name,
+                    "row": row_values,
+                }
+            )
+            if not resp.get("ok"):
+                raise SheetsConnectionError("Mahsulotni Products varag‘iga yozish tasdiqlanmadi.")
+        else:
+            def _sync() -> None:
+                ws = self._get_or_create_worksheet_sync(
+                    self._settings.products_sheet_name, PRODUCTS_HEADERS
+                )
+                ws.append_row(row_values, value_input_option="USER_ENTERED")
+
+            async with self._lock:
+                await asyncio.to_thread(_sync)
+
+        logger.info(
+            "New product added to Google Sheets: id=%s name=%s sale_type=%s price=%s has_photo=%s",
+            product.id,
+            product.name,
+            product.sale_type,
+            product.price,
+            bool(product.image_file_id),
+        )
+        return product
+
     async def update_product_image_file_id(
         self, product_id: str, image_file_id: str
     ) -> None:

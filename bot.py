@@ -32,6 +32,7 @@ async def _configure_bot_commands(bot: Bot) -> None:
         BotCommand(command="menu", description="Asosiy menyuni ochish"),
         BotCommand(command="savat", description="Savatni ko‘rish"),
         BotCommand(command="orders", description="Buyurtmalarni boshqarish (Admin)"),
+        BotCommand(command="add_product", description="Yangi mahsulot qo‘shish (Admin)"),
         BotCommand(command="upload_photo", description="Mahsulot rasmini yuklash (Admin)"),
         BotCommand(command="cancel", description="Joriy amalni bekor qilish"),
     ]

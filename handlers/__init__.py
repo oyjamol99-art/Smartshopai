@@ -7,6 +7,7 @@ from aiogram import Dispatcher
 from handlers import (
     account,
     admin_photos,
+    admin_products,
     advertisement,
     ai_assistant,
     orders,
@@ -21,6 +22,7 @@ def register_all_routers(dp: Dispatcher) -> None:
     """Register all feature routers in priority order."""
     dp.include_routers(
         start.router,
+        admin_products.router,
         admin_photos.router,
         products.router,
         orders.router,
